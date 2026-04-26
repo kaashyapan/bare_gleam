@@ -1,21 +1,18 @@
+import bare/decode.{
+  HBool, HData, HF32, HF64, HI16, HI32, HI64, HI8, HInt, HList, HMap, HOptional,
+  HStr, HStruct, HU16, HU32, HU64, HU8, HUInt, HUnion, HVoid, decode_bool,
+  decode_int, decode_str, decode_uint, decode_value,
+}
+import bare/encode.{
+  BareBool, BareData, BareF32, BareF64, BareI16, BareI32, BareI64, BareI8,
+  BareInt, BareList, BareMap, BareOptional, BareStr, BareStruct, BareU16,
+  BareU32, BareU64, BareU8, BareUInt, BareUnion, BareVoid, encode, encode_int,
+  encode_uint,
+}
+import gleam/bit_array
+import gleam/list
 import gleeunit
 import gleeunit/should
-import gleam/bit_array
-import bare/encode.{
-  BareUInt, BareInt, BareU8, BareU16, BareU32, BareU64,
-  BareI8, BareI16, BareI32, BareI64, BareF32, BareF64,
-  BareBool, BareStr, BareData, BareVoid,
-  BareOptional, BareList, BareMap, BareUnion, BareStruct,
-  encode, encode_uint, encode_int,
-}
-import bare/decode.{
-  HUInt, HInt, HU8, HU16, HU32, HU64,
-  HI8, HI16, HI32, HI64, HF32, HF64,
-  HBool, HStr, HData, HVoid,
-  HOptional, HList, HMap, HUnion, HStruct,
-  decode_uint, decode_int, decode_bool,
-  decode_str, decode_value,
-}
 
 pub fn main() {
   gleeunit.main()
@@ -44,7 +41,7 @@ pub fn uint_300_test() {
 }
 
 pub fn uint_roundtrip_test() {
-  let values = [0, 1, 63, 64, 127, 128, 255, 256, 16383, 16384, 2_097_151]
+  let values = [0, 1, 63, 64, 127, 128, 255, 256, 16_383, 16_384, 2_097_151]
   list.each(values, fn(n) {
     let enc = encode_uint(n)
     case decode_uint(enc) {
@@ -59,11 +56,11 @@ pub fn uint_roundtrip_test() {
 // ---------------------------------------------------------------------------
 
 pub fn int_zero_test() {
-  encode_int(0)  |> should.equal(<<0x00>>)
+  encode_int(0) |> should.equal(<<0x00>>)
 }
 
 pub fn int_pos1_test() {
-  encode_int(1)  |> should.equal(<<0x02>>)
+  encode_int(1) |> should.equal(<<0x02>>)
 }
 
 pub fn int_neg1_test() {
@@ -108,7 +105,7 @@ pub fn bool_roundtrip_test() {
 pub fn bool_invalid_test() {
   case decode_bool(<<0x02>>) {
     Error(_) -> should.equal(True, True)
-    Ok(_)    -> should.fail()
+    Ok(_) -> should.fail()
   }
 }
 
@@ -205,14 +202,14 @@ pub fn list_empty_test() {
 // ---------------------------------------------------------------------------
 
 pub fn map_roundtrip_test() {
-  let v = BareMap([
-    #(BareStr("key1"), BareU32(1)),
-    #(BareStr("key2"), BareU32(2)),
-  ])
+  let v =
+    BareMap([
+      #(BareStr("key1"), BareU32(1)),
+      #(BareStr("key2"), BareU32(2)),
+    ])
   let enc = encode(v)
   case decode_value(HMap(HStr, HU32), enc) {
-    Ok(#(BareMap(pairs), <<>>)) ->
-      list.length(pairs) |> should.equal(2)
+    Ok(#(BareMap(pairs), <<>>)) -> list.length(pairs) |> should.equal(2)
     _ -> should.fail()
   }
 }
@@ -224,18 +221,18 @@ pub fn map_roundtrip_test() {
 pub fn struct_roundtrip_test() {
   // From Appendix A: struct{foo:uint=255, bar:int=-255, buzz:str="BARE"}
   // Expected: FF 01 FD 03 04 42 41 52 45
-  let v = BareStruct([
-    #("foo",  BareUInt(255)),
-    #("bar",  BareInt(-255)),
-    #("buzz", BareStr("BARE")),
-  ])
+  let v =
+    BareStruct([
+      #("foo", BareUInt(255)),
+      #("bar", BareInt(-255)),
+      #("buzz", BareStr("BARE")),
+    ])
   let enc = encode(v)
   enc |> should.equal(<<0xFF, 0x01, 0xFD, 0x03, 0x04, 0x42, 0x41, 0x52, 0x45>>)
 
   let hint = HStruct([#("foo", HUInt), #("bar", HInt), #("buzz", HStr)])
   case decode_value(hint, enc) {
-    Ok(#(BareStruct(fields), <<>>)) ->
-      list.length(fields) |> should.equal(3)
+    Ok(#(BareStruct(fields), <<>>)) -> list.length(fields) |> should.equal(3)
     _ -> should.fail()
   }
 }
@@ -247,11 +244,12 @@ pub fn struct_roundtrip_test() {
 pub fn union_roundtrip_test() {
   let v = BareUnion(2, BareStr("hello"))
   let enc = encode(v)
-  let hint = HUnion([
-    #(0, HUInt),
-    #(1, HBool),
-    #(2, HStr),
-  ])
+  let hint =
+    HUnion([
+      #(0, HUInt),
+      #(1, HBool),
+      #(2, HStr),
+    ])
   case decode_value(hint, enc) {
     Ok(#(BareUnion(2, BareStr("hello")), <<>>)) -> should.equal(True, True)
     _ -> should.fail()
@@ -268,7 +266,7 @@ pub fn union_unknown_tag_test() {
   let hint = HUnion([#(0, HUInt), #(1, HStr)])
   case decode_value(hint, <<0x05, 0x00>>) {
     Error(_) -> should.equal(True, True)
-    Ok(_)    -> should.fail()
+    Ok(_) -> should.fail()
   }
 }
 
@@ -281,8 +279,7 @@ pub fn data_roundtrip_test() {
   let v = BareData(bytes)
   let enc = encode(v)
   case decode_value(HData, enc) {
-    Ok(#(BareData(decoded), <<>>)) ->
-      decoded |> should.equal(bytes)
+    Ok(#(BareData(decoded), <<>>)) -> decoded |> should.equal(bytes)
     _ -> should.fail()
   }
 }

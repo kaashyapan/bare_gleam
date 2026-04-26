@@ -1,7 +1,6 @@
 /// BARE encoder — converts BareValue trees into raw bytes.
 ///
 /// Reference: https://baremessages.org  (draft-devault-bare-14)
-
 import gleam/bit_array
 import gleam/list
 
@@ -31,8 +30,10 @@ pub type BareValue {
   BareOptional(Result(BareValue, Nil))
   BareList(List(BareValue))
   BareMap(List(#(BareValue, BareValue)))
-  BareUnion(Int, BareValue)   // tag, value
-  BareStruct(List(#(String, BareValue)))  // ordered fields
+  BareUnion(Int, BareValue)
+  // tag, value
+  BareStruct(List(#(String, BareValue)))
+  // ordered fields
 }
 
 // ---------------------------------------------------------------------------
@@ -42,28 +43,29 @@ pub type BareValue {
 /// Encode a `BareValue` to a `BitArray` of bytes.
 pub fn encode(value: BareValue) -> BitArray {
   case value {
-    BareUInt(n)           -> encode_uint(n)
-    BareInt(n)            -> encode_int(n)
-    BareU8(n)             -> <<n:size(8)>>
-    BareU16(n)            -> <<n:little-size(16)>>
-    BareU32(n)            -> <<n:little-size(32)>>
-    BareU64(n)            -> <<n:little-size(64)>>
-    BareI8(n)             -> <<n:signed-size(8)>>
-    BareI16(n)            -> <<n:signed-little-size(16)>>
-    BareI32(n)            -> <<n:signed-little-size(32)>>
-    BareI64(n)            -> <<n:signed-little-size(64)>>
-    BareF32(f)            -> <<f:little-float-size(32)>>
-    BareF64(f)            -> <<f:little-float-size(64)>>
-    BareBool(True)        -> <<1:size(8)>>
-    BareBool(False)       -> <<0:size(8)>>
-    BareStr(s)            -> encode_str(s)
-    BareData(b)           -> encode_data(b)
-    BareVoid              -> <<>>
-    BareOptional(value)   -> encode_optional(value)
-    BareList(items)       -> encode_list(items)
-    BareMap(pairs)        -> encode_map(pairs)
-    BareUnion(tag, v)     -> bit_array.append(encode_uint(tag), encode(v))
-    BareStruct(fields)    -> encode_struct(fields)
+    BareUInt(n) -> encode_uint(n)
+    BareInt(n) -> encode_int(n)
+    BareU8(n) -> <<n:size(8)>>
+    BareU16(n) -> <<n:little-size(16)>>
+    BareU32(n) -> <<n:little-size(32)>>
+    BareU64(n) -> <<n:little-size(64)>>
+    BareI8(n) -> <<n:size(8)>>
+    BareI16(n) -> <<n:little-size(16)>>
+    BareI32(n) -> <<n:little-size(32)>>
+    BareI64(n) -> <<n:little-size(64)>>
+    BareF32(f) -> <<f:little-float-size(32)>>
+    BareF64(f) -> <<f:little-float-size(64)>>
+    BareBool(True) -> <<1:size(8)>>
+    BareBool(False) -> <<0:size(8)>>
+    BareStr(s) -> encode_str(s)
+    BareData(b) -> encode_data(b)
+    BareVoid -> <<>>
+    BareOptional(value) -> encode_optional(value)
+    BareList(items) -> encode_list(items)
+    BareMap(pairs) -> encode_map(pairs)
+    BareUnion(tag, v) -> bit_array.append(encode_uint(tag), encode(v))
+    BareStruct(fields) -> encode_struct(fields)
+    _ -> <<>>
   }
 }
 
@@ -81,7 +83,11 @@ fn do_encode_uint(n: Int, acc: BitArray) -> BitArray {
   let rest = int_shr(n, 7)
   case rest {
     0 -> bit_array.append(acc, <<low7:size(8)>>)
-    _ -> do_encode_uint(rest, bit_array.append(acc, <<int_bor(low7, 0x80):size(8)>>))
+    _ ->
+      do_encode_uint(
+        rest,
+        bit_array.append(acc, <<int_bor(low7, 0x80):size(8)>>),
+      )
   }
 }
 
@@ -92,7 +98,7 @@ fn do_encode_uint(n: Int, acc: BitArray) -> BitArray {
 /// Encode a signed integer using zig-zag then ULEB128.
 pub fn encode_int(n: Int) -> BitArray {
   let zigzag = case n >= 0 {
-    True  -> 2 * n
+    True -> 2 * n
     False -> 2 * { -n } - 1
   }
   encode_uint(zigzag)
@@ -104,7 +110,7 @@ pub fn encode_int(n: Int) -> BitArray {
 
 fn encode_str(s: String) -> BitArray {
   let bytes = bit_array.from_string(s)
-  let len   = bit_array.byte_size(bytes)
+  let len = bit_array.byte_size(bytes)
   bit_array.append(encode_uint(len), bytes)
 }
 

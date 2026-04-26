@@ -3,19 +3,20 @@
 /// Each `decode_*` function takes a `BitArray` and returns
 /// `Result(#(T, BitArray), String)` where the second element is
 /// the unconsumed remainder.
-
+import bare/encode.{
+  type BareValue, BareBool, BareData, BareF32, BareF64, BareI16, BareI32,
+  BareI64, BareI8, BareInt, BareList, BareMap, BareOptional, BareStr, BareStruct,
+  BareU16, BareU32, BareU64, BareU8, BareUInt, BareUnion, BareVoid,
+}
 import gleam/bit_array
 import gleam/list
 import gleam/result
-import bare/encode.{type BareValue,
-  BareUInt, BareInt, BareU8, BareU16, BareU32, BareU64,
-  BareI8, BareI16, BareI32, BareI64, BareF32, BareF64,
-  BareBool, BareStr, BareData, BareVoid,
-  BareOptional, BareList, BareMap, BareUnion, BareStruct}
 
-pub type DecodeError = String
+pub type DecodeError =
+  String
 
-pub type Decoder(a) = fn(BitArray) -> Result(#(a, BitArray), DecodeError)
+pub type Decoder(a) =
+  fn(BitArray) -> Result(#(a, BitArray), DecodeError)
 
 // ---------------------------------------------------------------------------
 // Unsigned ULEB128
@@ -38,7 +39,7 @@ fn do_decode_uint(
         0 -> Ok(#(acc2, rest))
         _ -> {
           case shift >= 63 {
-            True  -> Error("uint overflow: too many ULEB128 bytes")
+            True -> Error("uint overflow: too many ULEB128 bytes")
             False -> do_decode_uint(rest, acc2, shift + 7)
           }
         }
@@ -139,7 +140,7 @@ pub fn decode_bool(buf: BitArray) -> Result(#(Bool, BitArray), DecodeError) {
   case buf {
     <<0:size(8), rest:bits>> -> Ok(#(False, rest))
     <<1:size(8), rest:bits>> -> Ok(#(True, rest))
-    <<_:size(8), _:bits>>    -> Error("invalid bool byte (must be 0 or 1)")
+    <<_:size(8), _:bits>> -> Error("invalid bool byte (must be 0 or 1)")
     _ -> Error("unexpected end of buffer decoding bool")
   }
 }
@@ -150,14 +151,15 @@ pub fn decode_bool(buf: BitArray) -> Result(#(Bool, BitArray), DecodeError) {
 
 pub fn decode_str(buf: BitArray) -> Result(#(String, BitArray), DecodeError) {
   use #(len, rest) <- result.try(decode_uint(buf))
-  case rest {
-    _ if bit_array.byte_size(rest) >= len -> {
+  case bit_array.byte_size(rest) {
+    byte_len if byte_len >= len -> {
       let bytes = bit_array.slice(rest, 0, len)
-      let remainder = bit_array.slice(rest, len, bit_array.byte_size(rest) - len)
+      let remainder =
+        bit_array.slice(rest, len, bit_array.byte_size(rest) - len)
       case bytes, remainder {
         Ok(b), Ok(r) ->
           case bit_array.to_string(b) {
-            Ok(s)    -> Ok(#(s, r))
+            Ok(s) -> Ok(#(s, r))
             Error(_) -> Error("invalid UTF-8 in str")
           }
         _, _ -> Error("internal slice error decoding str")
@@ -169,8 +171,8 @@ pub fn decode_str(buf: BitArray) -> Result(#(String, BitArray), DecodeError) {
 
 pub fn decode_data(buf: BitArray) -> Result(#(BitArray, BitArray), DecodeError) {
   use #(len, rest) <- result.try(decode_uint(buf))
-  case rest {
-    _ if bit_array.byte_size(rest) >= len -> {
+  case bit_array.byte_size(rest) {
+    byte_len if byte_len >= len -> {
       case
         bit_array.slice(rest, 0, len),
         bit_array.slice(rest, len, bit_array.byte_size(rest) - len)
@@ -183,9 +185,7 @@ pub fn decode_data(buf: BitArray) -> Result(#(BitArray, BitArray), DecodeError) 
   }
 }
 
-pub fn decode_fixed_data(
-  len: Int,
-) -> Decoder(BitArray) {
+pub fn decode_fixed_data(len: Int) -> Decoder(BitArray) {
   fn(buf) {
     case bit_array.byte_size(buf) >= len {
       True ->
@@ -205,9 +205,7 @@ pub fn decode_fixed_data(
 // Aggregates
 // ---------------------------------------------------------------------------
 
-pub fn decode_optional(
-  inner: Decoder(a),
-) -> Decoder(Result(a, Nil)) {
+pub fn decode_optional(inner: Decoder(a)) -> Decoder(Result(a, Nil)) {
   fn(buf) {
     case buf {
       <<0:size(8), rest:bits>> -> Ok(#(Error(Nil), rest))
@@ -215,8 +213,7 @@ pub fn decode_optional(
         use #(v, r) <- result.try(inner(rest))
         Ok(#(Ok(v), r))
       }
-      <<_:size(8), _:bits>> ->
-        Error("invalid optional tag (must be 0 or 1)")
+      <<_:size(8), _:bits>> -> Error("invalid optional tag (must be 0 or 1)")
       _ -> Error("unexpected end of buffer decoding optional")
     }
   }
@@ -276,9 +273,7 @@ fn decode_n_pairs(
 }
 
 /// Decode a union given a list of `#(tag, decoder)` pairs.
-pub fn decode_union(
-  members: List(#(Int, Decoder(a))),
-) -> Decoder(#(Int, a)) {
+pub fn decode_union(members: List(#(Int, Decoder(a)))) -> Decoder(#(Int, a)) {
   fn(buf) {
     use #(tag, rest) <- result.try(decode_uint(buf))
     case list.find(members, fn(m) { m.0 == tag }) {
@@ -300,9 +295,16 @@ pub fn decode_union(
 pub type TypeHint {
   HUInt
   HInt
-  HU8 HU16 HU32 HU64
-  HI8 HI16 HI32 HI64
-  HF32 HF64
+  HU8
+  HU16
+  HU32
+  HU64
+  HI8
+  HI16
+  HI32
+  HI64
+  HF32
+  HF64
   HBool
   HStr
   HData
@@ -319,37 +321,32 @@ pub fn decode_value(
   buf: BitArray,
 ) -> Result(#(BareValue, BitArray), DecodeError) {
   case hint {
-    HUInt  -> result.map(decode_uint(buf), fn(p) { #(BareUInt(p.0),  p.1) })
-    HInt   -> result.map(decode_int(buf),  fn(p) { #(BareInt(p.0),   p.1) })
-    HU8    -> result.map(decode_u8(buf),   fn(p) { #(BareU8(p.0),    p.1) })
-    HU16   -> result.map(decode_u16(buf),  fn(p) { #(BareU16(p.0),   p.1) })
-    HU32   -> result.map(decode_u32(buf),  fn(p) { #(BareU32(p.0),   p.1) })
-    HU64   -> result.map(decode_u64(buf),  fn(p) { #(BareU64(p.0),   p.1) })
-    HI8    -> result.map(decode_i8(buf),   fn(p) { #(BareI8(p.0),    p.1) })
-    HI16   -> result.map(decode_i16(buf),  fn(p) { #(BareI16(p.0),   p.1) })
-    HI32   -> result.map(decode_i32(buf),  fn(p) { #(BareI32(p.0),   p.1) })
-    HI64   -> result.map(decode_i64(buf),  fn(p) { #(BareI64(p.0),   p.1) })
-    HF32   -> result.map(decode_f32(buf),  fn(p) { #(BareF32(p.0),   p.1) })
-    HF64   -> result.map(decode_f64(buf),  fn(p) { #(BareF64(p.0),   p.1) })
-    HBool  -> result.map(decode_bool(buf), fn(p) { #(BareBool(p.0),  p.1) })
-    HStr   -> result.map(decode_str(buf),  fn(p) { #(BareStr(p.0),   p.1) })
-    HData  -> result.map(decode_data(buf), fn(p) { #(BareData(p.0),  p.1) })
-    HVoid  -> Ok(#(BareVoid, buf))
+    HUInt -> result.map(decode_uint(buf), fn(p) { #(BareUInt(p.0), p.1) })
+    HInt -> result.map(decode_int(buf), fn(p) { #(BareInt(p.0), p.1) })
+    HU8 -> result.map(decode_u8(buf), fn(p) { #(BareU8(p.0), p.1) })
+    HU16 -> result.map(decode_u16(buf), fn(p) { #(BareU16(p.0), p.1) })
+    HU32 -> result.map(decode_u32(buf), fn(p) { #(BareU32(p.0), p.1) })
+    HU64 -> result.map(decode_u64(buf), fn(p) { #(BareU64(p.0), p.1) })
+    HI8 -> result.map(decode_i8(buf), fn(p) { #(BareI8(p.0), p.1) })
+    HI16 -> result.map(decode_i16(buf), fn(p) { #(BareI16(p.0), p.1) })
+    HI32 -> result.map(decode_i32(buf), fn(p) { #(BareI32(p.0), p.1) })
+    HI64 -> result.map(decode_i64(buf), fn(p) { #(BareI64(p.0), p.1) })
+    HF32 -> result.map(decode_f32(buf), fn(p) { #(BareF32(p.0), p.1) })
+    HF64 -> result.map(decode_f64(buf), fn(p) { #(BareF64(p.0), p.1) })
+    HBool -> result.map(decode_bool(buf), fn(p) { #(BareBool(p.0), p.1) })
+    HStr -> result.map(decode_str(buf), fn(p) { #(BareStr(p.0), p.1) })
+    HData -> result.map(decode_data(buf), fn(p) { #(BareData(p.0), p.1) })
+    HVoid -> Ok(#(BareVoid, buf))
 
-    HOptional(inner) ->
-      decode_optional_value(inner, buf)
+    HOptional(inner) -> decode_optional_value(inner, buf)
 
-    HList(inner) ->
-      decode_list_value(inner, buf)
+    HList(inner) -> decode_list_value(inner, buf)
 
-    HMap(kh, vh) ->
-      decode_map_value(kh, vh, buf)
+    HMap(kh, vh) -> decode_map_value(kh, vh, buf)
 
-    HUnion(members) ->
-      decode_union_value(members, buf)
+    HUnion(members) -> decode_union_value(members, buf)
 
-    HStruct(fields) ->
-      decode_struct_value(fields, buf)
+    HStruct(fields) -> decode_struct_value(fields, buf)
   }
 }
 
@@ -358,14 +355,12 @@ fn decode_optional_value(
   buf: BitArray,
 ) -> Result(#(BareValue, BitArray), DecodeError) {
   case buf {
-    <<0:size(8), rest:bits>> ->
-      Ok(#(BareOptional(Error(Nil)), rest))
+    <<0:size(8), rest:bits>> -> Ok(#(BareOptional(Error(Nil)), rest))
     <<1:size(8), rest:bits>> -> {
       use #(v, r) <- result.try(decode_value(inner, rest))
       Ok(#(BareOptional(Ok(v)), r))
     }
-    <<_:size(8), _:bits>> ->
-      Error("invalid optional tag")
+    <<_:size(8), _:bits>> -> Error("invalid optional tag")
     _ -> Error("unexpected end of buffer decoding optional")
   }
 }
@@ -474,7 +469,7 @@ fn erl_int_to_charlist(n: Int) -> List(Int)
 
 fn int_to_string(n: Int) -> String {
   // Simple conversion via bit_array
-  case bit_array.to_string(<<n:utf8>>) {
+  case bit_array.to_string(<<n>>) {
     Ok(s) -> s
     Error(_) -> do_int_to_string(n)
   }
